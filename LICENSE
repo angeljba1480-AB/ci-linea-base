@@ -1,0 +1,23 @@
+ci-linea-base — Licencia propietaria (Todos los derechos reservados)
+
+Copyright (c) 2026 2GoServices — todos los derechos reservados.
+
+Este repositorio es PÚBLICO por una razón técnica —un workflow reusable privado de una
+cuenta de usuario no puede ser invocado por repositorios de una organización— y no como
+una concesión de derechos. Público no significa libre.
+
+CONCESIÓN LIMITADA. Se concede permiso para invocar los workflows de este repositorio
+mediante `uses:` desde repositorios pertenecientes a: la cuenta angeljba1480-AB y las
+organizaciones ntechnologymx, Silent4Devs y Silent4Labs. Esa concesión cubre la
+invocación y la lectura necesaria para auditarla; nada más.
+
+Fuera de lo anterior no se concede ninguna licencia ni derecho para usar, copiar,
+modificar, fusionar, publicar, distribuir, sublicenciar ni vender copias de este
+software, ni para permitir que terceros lo hagan, salvo autorización previa y por
+escrito del titular.
+
+El acceso a este repositorio no otorga ningún derecho sobre su contenido. La
+redistribución o el uso no autorizados podrán dar lugar a acciones legales (incluida la
+retirada por DMCA de copias públicas).
+
+Contacto para licenciamiento: hola@maestroai.mx

@@ -1,0 +1,6 @@
+# Quien pueda empujar aquí cambia lo que se ejecuta dentro del runner de cada repositorio
+# que invoque este reusable, con el token de ese repositorio. Por eso todo cambio pasa por
+# revisión del dueño, y los workflows y scripts con más razón.
+*                       @angeljba1480-AB
+/.github/workflows/     @angeljba1480-AB
+/scripts/               @angeljba1480-AB

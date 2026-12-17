@@ -1,0 +1,101 @@
+# Guardián de la línea base, invocable desde cualquier repositorio.
+#
+# CONTRATO
+#   - Sólo `workflow_call`. Este repositorio no ejecuta nada por su cuenta: no tiene
+#     `push`, ni `pull_request`, ni `schedule`. No hay superficie que un fork pueda disparar.
+#   - No pide ni recibe ningún secreto. No necesita red, ni token, ni gitleaks, ni python.
+#   - No escribe nada en el árbol de quien llama: el informe va a $RUNNER_TEMP.
+#   - Los minutos los paga quien llama (así es Actions para todo reusable).
+#
+# CÓMO SE INVOCA: docs/COMO-INVOCAR.md
+name: verificar-linea-base
+
+on:
+  workflow_call:
+    inputs:
+      linea_base_ref:
+        description: >-
+          SHA de commit de 40 caracteres de ESTE repositorio. Debe ser el mismo que pusiste
+          en el `uses:`. Se rechaza una etiqueta o una rama: las etiquetas son mutables y
+          GitHub NO aplica a los reusables su compuerta de "fijar al SHA completo".
+        required: true
+        type: string
+      ruta_repo:
+        description: Carpeta donde se clona el repositorio que llama.
+        required: false
+        type: string
+        default: repo
+    outputs:
+      veredicto:
+        description: intacta | violada
+        value: ${{ jobs.verificar.outputs.veredicto }}
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      veredicto: ${{ steps.candados.outputs.veredicto }}
+    steps:
+      # GitHub no obliga a fijar reusables por SHA (su ajuste "Require actions to be pinned
+      # to a full-length commit SHA" no los cubre, y los lockfiles tampoco: documentan que
+      # "It doesn't pin calls to reusable workflows"). Así que lo exigimos aquí.
+      - name: Exigir fijación por SHA
+        env:
+          REF: ${{ inputs.linea_base_ref }}
+        run: |
+          set -eu
+          if ! printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::linea_base_ref debe ser un SHA de commit de 40 caracteres en minúscula. Recibido: '$REF'. Las etiquetas y las ramas son mutables y se rechazan a propósito."
+            exit 1
+          fi
+          echo "Línea base fijada a $REF"
+
+      # Dos checkouts en RUTAS DISTINTAS. Nunca anidados: actions/checkout trae clean=true
+      # ('git clean -ffdx && git reset --hard HEAD') y la -x borra también lo ignorado, así
+      # que un clon dentro del otro se lo lleva por delante.
+      - name: Clonar el repositorio que llama
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: ${{ inputs.ruta_repo }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Clonar la línea base, fijada
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: angeljba1480-AB/ci-linea-base
+          ref: ${{ inputs.linea_base_ref }}
+          path: linea-base
+          persist-credentials: false
+
+      - name: Candados en su sitio
+        id: candados
+        working-directory: ${{ inputs.ruta_repo }}
+        env:
+          # El script crea un repositorio desechable con `git init`, que heredaría la
+          # configuración global. Un core.excludesFile global produce fallos P-02 FALSOS,
+          # atribuidos a "los candados", con patrones que no están en el kit. Sellado:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+        run: |
+          set -u
+          informe="$RUNNER_TEMP/parte-candados.md"   # absoluto: una ruta relativa la
+                                                    # resolvería contra la raíz del repo
+                                                    # y ensuciaría el árbol de quien llama
+          codigo=0
+          bash "$GITHUB_WORKSPACE/linea-base/scripts/verificar-linea-base.sh" \
+            --informe "$informe" || codigo=$?
+          [ -f "$informe" ] || : > "$informe"
+
+          case "$codigo" in
+            0) echo "veredicto=intacta" >> "$GITHUB_OUTPUT"
+               echo "✅ Línea base intacta." >> "$GITHUB_STEP_SUMMARY" ;;
+            1) echo "veredicto=violada" >> "$GITHUB_OUTPUT"
+               { echo "## 🔴 Línea base violada"; echo; cat "$informe"; } >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "::error::El verificador no pudo ejecutarse (salida $codigo)."; exit "$codigo" ;;
+          esac
+          exit "$codigo"
