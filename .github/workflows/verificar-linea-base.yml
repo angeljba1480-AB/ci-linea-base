@@ -27,7 +27,7 @@ on:
         default: repo
     outputs:
       veredicto:
-        description: intacta | violada
+        description: intacta | violada | no-comprobada
         value: ${{ jobs.verificar.outputs.veredicto }}
 
 permissions:
@@ -72,6 +72,23 @@ jobs:
           path: linea-base
           persist-credentials: false
 
+      # Fijar por SHA en el `ref:` dice qué se PIDIÓ clonar, no qué se clonó. Un SHA de git es un
+      # hash del contenido, así que comprobar que el árbol está EN ese SHA es comprobar que el
+      # verificador que va a correr es exactamente el que se pidió y no otro. Sin esto, el pin es
+      # una intención; con esto, es un hecho. (Idea tomada del `central checkout revision mismatch`
+      # de superset/baseline.py, que lo tenía desde el 15-dic.)
+      - name: Comprobar que la autoridad está en la revisión pedida
+        env:
+          ESPERADO: ${{ inputs.linea_base_ref }}
+        run: |
+          set -eu
+          real=$(git -C "$GITHUB_WORKSPACE/linea-base" rev-parse HEAD)
+          if [ "$real" != "$ESPERADO" ]; then
+            echo "::error title=La autoridad no esta en la revision pedida::se pidio $ESPERADO y el arbol esta en $real. No se ejecuta nada."
+            exit 1
+          fi
+          echo "Autoridad verificada en $real"
+
       - name: Candados en su sitio
         id: candados
         working-directory: ${{ inputs.ruta_repo }}
@@ -96,6 +113,11 @@ jobs:
                echo "✅ Línea base intacta." >> "$GITHUB_STEP_SUMMARY" ;;
             1) echo "veredicto=violada" >> "$GITHUB_OUTPUT"
                { echo "## 🔴 Línea base violada"; echo; cat "$informe"; } >> "$GITHUB_STEP_SUMMARY" ;;
+            # 3 no es "está limpio": es "no lo sé". Sale en rojo a propósito, porque un control que
+            # no puede comprobar y pasa en verde es indistinguible de uno que comprobó y estaba bien.
+            3) echo "veredicto=no-comprobada" >> "$GITHUB_OUTPUT"
+               echo "::error title=No se pudo comprobar la linea base::el verificador no pudo ejecutar una o mas comprobaciones; mira el resumen del job"
+               { echo "## 🟠 No se pudo comprobar la línea base"; echo; cat "$informe"; } >> "$GITHUB_STEP_SUMMARY" ;;
             *) echo "::error::El verificador no pudo ejecutarse (salida $codigo)."; exit "$codigo" ;;
           esac
           exit "$codigo"
